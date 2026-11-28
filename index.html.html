@@ -1,0 +1,1798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Zenith — Focus Timer</title>
+<style>
+  :root {
+    --bg: #0F1226;
+    --card: #1A1E3D;
+    --text: #EEF0FF;
+    --muted: #9AA0C8;
+    --focus: #FF6B5E;
+    --short: #3DDBA7;
+    --long: #9B7BFF;
+    --accent: #FF6B5E;
+    --radius: 16px;
+    --shadow: 0 8px 32px rgba(0,0,0,0.35);
+    --glow: 0 0 40px;
+  }
+  [data-theme="light"] {
+    --bg: #F4F6FC;
+    --card: #FFFFFF;
+    --text: #1B1F3B;
+    --muted: #6B7194;
+    --shadow: 0 8px 32px rgba(0,0,0,0.08);
+  }
+  [data-accent="blue"] { --accent: #4B8BFF; --focus: #4B8BFF; }
+  [data-accent="purple"] { --accent: #9B7BFF; --focus: #9B7BFF; }
+  [data-accent="green"] { --accent: #3DDBA7; --focus: #3DDBA7; }
+  [data-accent="sunset"] { --accent: #FF6B5E; --focus: #FF6B5E; }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    transition: background 0.4s, color 0.3s;
+    overflow-x: hidden;
+    min-height: 100vh;
+  }
+
+  /* ===== BACKGROUND SCENES ===== */
+  #scene {
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    overflow: hidden; transition: opacity 0.8s;
+  }
+  .scene-layer { position: absolute; inset: 0; opacity: 0; transition: opacity 1.2s; }
+  .scene-layer.active { opacity: 1; }
+
+  /* Time-of-day gradients */
+  .tod-sunrise { background: linear-gradient(180deg, #2a1a3a 0%, #ff7b5c 40%, #ffd59a 70%, #f4e4c1 100%); }
+  .tod-day { background: linear-gradient(180deg, #87CEEB 0%, #E0F6FF 50%, #B8E0D2 100%); }
+  .tod-sunset { background: linear-gradient(180deg, #1a1a3a 0%, #ff6b4a 35%, #ff9a5c 60%, #2a1a3a 100%); }
+  .tod-night { background: linear-gradient(180deg, #0a0a1a 0%, #1a1a3a 40%, #0d1b2a 100%); }
+
+  .forest { background: linear-gradient(180deg, #0d2818 0%, #1a3a2a 40%, #0f1f15 100%); }
+  .ocean { background: linear-gradient(180deg, #0a1628 0%, #0d2b4a 40%, #061018 100%); }
+  .space { background: radial-gradient(ellipse at 30% 20%, #1a1040 0%, #0a0a1a 50%, #000 100%); }
+
+  /* Stars */
+  .stars { position: absolute; inset: 0; }
+  .star { position: absolute; background: #fff; border-radius: 50%; animation: twinkle 3s infinite; }
+  @keyframes twinkle { 0%,100%{opacity:0.3} 50%{opacity:1} }
+
+  /* Floating particles for forest/ocean */
+  .particle { position: absolute; border-radius: 50%; opacity: 0.15; animation: float 20s infinite linear; }
+  @keyframes float {
+    0% { transform: translateY(100vh) rotate(0deg); }
+    100% { transform: translateY(-20vh) rotate(360deg); }
+  }
+
+  /* ===== APP SHELL ===== */
+  .app {
+    position: relative; z-index: 1;
+    max-width: 480px; margin: 0 auto;
+    min-height: 100vh; padding-bottom: 80px;
+    display: flex; flex-direction: column;
+  }
+
+  /* Top bar */
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 20px 8px; gap: 8px;
+  }
+  .logo {
+    font-size: 1.4rem; font-weight: 700; letter-spacing: -0.5px;
+    background: linear-gradient(135deg, var(--accent), var(--long));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .top-actions { display: flex; gap: 6px; }
+  .icon-btn {
+    width: 40px; height: 40px; border-radius: 12px;
+    background: var(--card); border: none; color: var(--text);
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+    font-size: 1.15rem; transition: all 0.2s; box-shadow: var(--shadow);
+  }
+  .icon-btn:hover { transform: scale(1.05); background: color-mix(in srgb, var(--card) 80%, var(--accent)); }
+  .icon-btn.active { color: var(--accent); box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 40%, transparent); }
+
+  /* Tabs */
+  .tabs {
+    display: flex; gap: 4px; padding: 8px 16px 12px;
+    position: sticky; top: 0; z-index: 10;
+    background: color-mix(in srgb, var(--bg) 85%, transparent);
+    backdrop-filter: blur(12px);
+  }
+  .tab {
+    flex: 1; padding: 10px 4px; border: none; border-radius: 12px;
+    background: transparent; color: var(--muted); font-size: 0.85rem;
+    font-weight: 600; cursor: pointer; transition: all 0.2s;
+  }
+  .tab.active {
+    background: var(--card); color: var(--text);
+    box-shadow: var(--shadow);
+  }
+  .tab:hover:not(.active) { color: var(--text); }
+
+  /* Panels */
+  .panel { display: none; padding: 0 16px 24px; flex: 1; animation: fadeIn 0.3s; }
+  .panel.active { display: block; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+  /* ===== TIMER PANEL ===== */
+  .timer-card {
+    background: var(--card); border-radius: 24px; padding: 28px 20px 24px;
+    box-shadow: var(--shadow); text-align: center; position: relative;
+    overflow: hidden;
+  }
+  .mode-switcher {
+    display: flex; gap: 6px; justify-content: center; margin-bottom: 20px;
+  }
+  .mode-btn {
+    padding: 6px 14px; border-radius: 20px; border: 1.5px solid transparent;
+    background: transparent; color: var(--muted); font-size: 0.8rem;
+    font-weight: 600; cursor: pointer; transition: all 0.2s;
+  }
+  .mode-btn.active {
+    border-color: var(--mode-color, var(--accent));
+    color: var(--mode-color, var(--accent));
+    background: color-mix(in srgb, var(--mode-color, var(--accent)) 12%, transparent);
+  }
+
+  .ring-wrap {
+    position: relative; width: 260px; height: 260px; margin: 0 auto 16px;
+  }
+  .ring-wrap svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .ring-bg { fill: none; stroke: color-mix(in srgb, var(--text) 8%, transparent); stroke-width: 8; }
+  .ring-progress {
+    fill: none; stroke: var(--mode-color, var(--accent)); stroke-width: 8;
+    stroke-linecap: round; transition: stroke-dashoffset 0.8s linear, stroke 0.4s;
+    filter: drop-shadow(0 0 10px var(--mode-color, var(--accent)));
+  }
+  .timer-digits {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+  }
+  .digits {
+    font-size: 3.6rem; font-weight: 300; font-variant-numeric: tabular-nums;
+    letter-spacing: -2px; line-height: 1;
+    color: var(--text);
+  }
+  .timer-label {
+    font-size: 0.85rem; color: var(--muted); margin-top: 6px; font-weight: 500;
+  }
+  .quote {
+    font-size: 0.82rem; color: var(--muted); font-style: italic;
+    margin: 8px 0 18px; min-height: 36px; line-height: 1.4;
+    padding: 0 8px;
+  }
+
+  .controls {
+    display: flex; gap: 12px; justify-content: center; align-items: center;
+  }
+  .ctrl-btn {
+    width: 52px; height: 52px; border-radius: 50%; border: none;
+    background: color-mix(in srgb, var(--text) 8%, transparent);
+    color: var(--text); font-size: 1.2rem; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.2s;
+  }
+  .ctrl-btn:hover { background: color-mix(in srgb, var(--text) 15%, transparent); transform: scale(1.06); }
+  .ctrl-btn.primary {
+    width: 68px; height: 68px; font-size: 1.5rem;
+    background: var(--mode-color, var(--accent));
+    color: #fff; box-shadow: 0 4px 24px color-mix(in srgb, var(--mode-color, var(--accent)) 50%, transparent);
+  }
+  .ctrl-btn.primary:hover { transform: scale(1.08); }
+
+  .goal-dots {
+    display: flex; gap: 6px; justify-content: center; margin-top: 18px; flex-wrap: wrap;
+  }
+  .goal-dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: color-mix(in srgb, var(--text) 15%, transparent);
+    transition: background 0.3s;
+  }
+  .goal-dot.filled { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+  .goal-text {
+    font-size: 0.75rem; color: var(--muted); margin-top: 8px;
+  }
+
+  /* ===== TASKS PANEL ===== */
+  .task-input-row {
+    display: flex; gap: 8px; margin-bottom: 12px;
+  }
+  .task-input {
+    flex: 1; padding: 12px 14px; border-radius: 12px; border: none;
+    background: var(--card); color: var(--text); font-size: 0.95rem;
+    box-shadow: var(--shadow); outline: none;
+  }
+  .task-input::placeholder { color: var(--muted); }
+  .prio-select {
+    padding: 10px; border-radius: 12px; border: none;
+    background: var(--card); color: var(--text); font-size: 0.85rem;
+    box-shadow: var(--shadow); cursor: pointer;
+  }
+  .add-btn {
+    padding: 10px 16px; border-radius: 12px; border: none;
+    background: var(--accent); color: #fff; font-weight: 600;
+    cursor: pointer; box-shadow: 0 4px 16px color-mix(in srgb, var(--accent) 40%, transparent);
+  }
+  .task-filters {
+    display: flex; gap: 6px; margin-bottom: 12px;
+  }
+  .filter-btn {
+    padding: 6px 14px; border-radius: 20px; border: none;
+    background: transparent; color: var(--muted); font-size: 0.8rem;
+    font-weight: 600; cursor: pointer;
+  }
+  .filter-btn.active { background: var(--card); color: var(--text); box-shadow: var(--shadow); }
+  .progress-bar-wrap {
+    background: color-mix(in srgb, var(--text) 8%, transparent);
+    border-radius: 8px; height: 8px; margin-bottom: 6px; overflow: hidden;
+  }
+  .progress-bar { height: 100%; background: var(--accent); border-radius: 8px; transition: width 0.4s; }
+  .progress-label { font-size: 0.75rem; color: var(--muted); margin-bottom: 14px; }
+
+  .task-list { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+  .task-item {
+    display: flex; align-items: center; gap: 10px;
+    background: var(--card); border-radius: 14px; padding: 12px 14px;
+    box-shadow: var(--shadow); transition: all 0.2s;
+  }
+  .task-item.done { opacity: 0.55; }
+  .task-item.done .task-text { text-decoration: line-through; }
+  .task-check {
+    width: 22px; height: 22px; border-radius: 6px; border: 2px solid var(--muted);
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0; transition: all 0.2s; background: transparent;
+  }
+  .task-item.done .task-check { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .task-text { flex: 1; font-size: 0.92rem; outline: none; min-width: 0; word-break: break-word; }
+  .task-text[contenteditable="true"] { background: color-mix(in srgb, var(--accent) 10%, transparent); border-radius: 6px; padding: 2px 6px; }
+  .prio-badge {
+    font-size: 0.65rem; font-weight: 700; padding: 2px 8px; border-radius: 10px;
+    text-transform: uppercase; letter-spacing: 0.5px;
+  }
+  .prio-high { background: #FF6B5E33; color: #FF6B5E; }
+  .prio-medium { background: #FFB84D33; color: #FFB84D; }
+  .prio-low { background: #3DDBA733; color: #3DDBA7; }
+  .task-poms { font-size: 0.75rem; color: var(--muted); white-space: nowrap; }
+  .task-actions { display: flex; gap: 4px; }
+  .task-act {
+    width: 32px; height: 32px; border-radius: 8px; border: none;
+    background: transparent; color: var(--muted); cursor: pointer;
+    font-size: 0.9rem; display: flex; align-items: center; justify-content: center;
+  }
+  .task-act:hover { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
+  .task-act.focus-btn { color: var(--accent); }
+  .empty-tasks { text-align: center; color: var(--muted); padding: 40px 20px; font-size: 0.9rem; }
+
+  /* ===== STATS PANEL ===== */
+  .stats-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 20px;
+  }
+  .stat-card {
+    background: var(--card); border-radius: 16px; padding: 16px;
+    box-shadow: var(--shadow); text-align: center;
+  }
+  .stat-value { font-size: 1.8rem; font-weight: 700; color: var(--accent); }
+  .stat-label { font-size: 0.75rem; color: var(--muted); margin-top: 2px; }
+
+  .streak-row {
+    display: flex; align-items: center; gap: 12px;
+    background: var(--card); border-radius: 16px; padding: 16px;
+    box-shadow: var(--shadow); margin-bottom: 16px;
+  }
+  .streak-fire { font-size: 2.2rem; }
+  .streak-info h3 { font-size: 1.1rem; }
+  .streak-info p { font-size: 0.8rem; color: var(--muted); }
+
+  .heatmap-wrap {
+    background: var(--card); border-radius: 16px; padding: 16px;
+    box-shadow: var(--shadow); margin-bottom: 16px;
+  }
+  .heatmap-title { font-size: 0.85rem; font-weight: 600; margin-bottom: 12px; }
+  .heatmap {
+    display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px;
+  }
+  .hm-cell {
+    aspect-ratio: 1; border-radius: 4px;
+    background: color-mix(in srgb, var(--text) 8%, transparent);
+  }
+  .hm-cell.l1 { background: color-mix(in srgb, var(--accent) 25%, transparent); }
+  .hm-cell.l2 { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+  .hm-cell.l3 { background: color-mix(in srgb, var(--accent) 70%, transparent); }
+  .hm-cell.l4 { background: var(--accent); }
+  .hm-legend {
+    display: flex; align-items: center; gap: 4px; margin-top: 10px;
+    font-size: 0.7rem; color: var(--muted); justify-content: flex-end;
+  }
+
+  .badges-wrap {
+    background: var(--card); border-radius: 16px; padding: 16px;
+    box-shadow: var(--shadow); margin-bottom: 16px;
+  }
+  .badges-title { font-size: 0.85rem; font-weight: 600; margin-bottom: 12px; }
+  .badge-shelf { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+  .badge {
+    width: 72px; text-align: center; opacity: 0.35; transition: opacity 0.3s;
+  }
+  .badge.unlocked { opacity: 1; }
+  .badge-icon { font-size: 2rem; margin-bottom: 4px; }
+  .badge-name { font-size: 0.7rem; color: var(--muted); }
+
+  .report-card {
+    background: var(--card); border-radius: 16px; padding: 20px;
+    box-shadow: var(--shadow); text-align: center;
+  }
+  .report-grade {
+    font-size: 1.6rem; font-weight: 700; margin-bottom: 8px;
+    background: linear-gradient(135deg, var(--accent), var(--long));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .report-stats { font-size: 0.85rem; color: var(--muted); line-height: 1.7; margin-bottom: 14px; }
+  .dl-btn {
+    padding: 10px 20px; border-radius: 12px; border: none;
+    background: var(--accent); color: #fff; font-weight: 600; cursor: pointer;
+    box-shadow: 0 4px 16px color-mix(in srgb, var(--accent) 40%, transparent);
+  }
+
+  /* ===== STUDY LAB ===== */
+  .tod-card {
+    background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 20%, var(--card)), var(--card));
+    border-radius: 16px; padding: 18px; box-shadow: var(--shadow);
+    margin-bottom: 16px; border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
+  }
+  .tod-label { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--accent); margin-bottom: 6px; }
+  .tod-name { font-size: 1.15rem; font-weight: 700; margin-bottom: 4px; }
+  .tod-by { font-size: 0.8rem; color: var(--muted); margin-bottom: 10px; }
+  .tod-steps { font-size: 0.85rem; line-height: 1.6; margin-bottom: 8px; }
+  .tod-tip { font-size: 0.8rem; color: var(--accent); font-style: italic; }
+
+  .tech-card {
+    background: var(--card); border-radius: 16px; padding: 16px;
+    box-shadow: var(--shadow); margin-bottom: 12px;
+  }
+  .tech-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px; }
+  .tech-name { font-size: 1rem; font-weight: 700; }
+  .tech-by { font-size: 0.75rem; color: var(--muted); }
+  .tech-steps { font-size: 0.85rem; line-height: 1.55; color: var(--text); margin-bottom: 8px; }
+  .tech-tip { font-size: 0.8rem; color: var(--accent); }
+
+  /* ===== SETTINGS MODAL ===== */
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.6);
+    z-index: 100; display: none; align-items: center; justify-content: center;
+    backdrop-filter: blur(6px); padding: 20px;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal {
+    background: var(--card); border-radius: 20px; padding: 24px;
+    width: 100%; max-width: 380px; max-height: 85vh; overflow-y: auto;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.4); animation: fadeIn 0.25s;
+  }
+  .modal h2 { font-size: 1.2rem; margin-bottom: 18px; }
+  .setting-row {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 14px; gap: 12px;
+  }
+  .setting-row label { font-size: 0.9rem; }
+  .setting-row input[type="number"] {
+    width: 64px; padding: 8px; border-radius: 8px; border: none;
+    background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text);
+    text-align: center; font-size: 0.95rem;
+  }
+  .setting-group { margin-bottom: 18px; }
+  .setting-group h3 { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px; }
+  .theme-pills, .scene-pills, .accent-pills {
+    display: flex; gap: 8px; flex-wrap: wrap;
+  }
+  .pill {
+    padding: 8px 14px; border-radius: 20px; border: 1.5px solid transparent;
+    background: color-mix(in srgb, var(--text) 8%, transparent);
+    color: var(--text); font-size: 0.8rem; font-weight: 600; cursor: pointer;
+  }
+  .pill.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--accent); }
+  .toggle-row { display: flex; align-items: center; gap: 10px; }
+  .switch {
+    width: 44px; height: 24px; border-radius: 12px;
+    background: color-mix(in srgb, var(--text) 15%, transparent);
+    position: relative; cursor: pointer; transition: background 0.2s;
+  }
+  .switch.on { background: var(--accent); }
+  .switch::after {
+    content: ''; position: absolute; width: 18px; height: 18px;
+    border-radius: 50%; background: #fff; top: 3px; left: 3px;
+    transition: transform 0.2s;
+  }
+  .switch.on::after { transform: translateX(20px); }
+  .modal-close {
+    width: 100%; margin-top: 16px; padding: 12px; border-radius: 12px;
+    border: none; background: color-mix(in srgb, var(--text) 10%, transparent);
+    color: var(--text); font-weight: 600; cursor: pointer;
+  }
+  .danger-btn {
+    width: 100%; padding: 10px; border-radius: 12px; border: 1.5px solid #FF6B5E;
+    background: transparent; color: #FF6B5E; font-weight: 600; cursor: pointer; margin-top: 8px;
+  }
+
+  /* ===== SOUND PANEL (mini) ===== */
+  .sound-panel {
+    position: fixed; bottom: 70px; left: 50%; transform: translateX(-50%);
+    background: var(--card); border-radius: 16px; padding: 16px;
+    box-shadow: var(--shadow); z-index: 50; width: calc(100% - 32px);
+    max-width: 400px; display: none;
+  }
+  .sound-panel.open { display: block; animation: fadeIn 0.2s; }
+  .sound-row {
+    display: flex; align-items: center; gap: 10px; margin-bottom: 10px;
+  }
+  .sound-row label { font-size: 0.85rem; width: 90px; }
+  .sound-row input[type="range"] { flex: 1; accent-color: var(--accent); }
+  .playlist-section { margin-top: 12px; border-top: 1px solid color-mix(in srgb, var(--text) 10%, transparent); padding-top: 12px; }
+  .playlist-controls { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+  .pl-btn {
+    width: 36px; height: 36px; border-radius: 50%; border: none;
+    background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text);
+    cursor: pointer; font-size: 0.9rem;
+  }
+  .pl-btn.play { background: var(--accent); color: #fff; }
+  #songName { font-size: 0.8rem; color: var(--muted); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* ===== POPUPS ===== */
+  .popup-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.55);
+    z-index: 200; display: none; align-items: center; justify-content: center;
+    backdrop-filter: blur(4px); padding: 20px;
+  }
+  .popup-overlay.open { display: flex; }
+  .popup {
+    background: var(--card); border-radius: 20px; padding: 28px 24px;
+    text-align: center; max-width: 340px; width: 100%;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.4); animation: popIn 0.35s cubic-bezier(0.34,1.56,0.64,1);
+  }
+  @keyframes popIn { from { transform: scale(0.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  .popup h2 { font-size: 1.4rem; margin-bottom: 8px; }
+  .popup p { color: var(--muted); font-size: 0.9rem; margin-bottom: 18px; }
+  .popup-btns { display: flex; gap: 10px; justify-content: center; }
+  .popup-btn {
+    padding: 10px 20px; border-radius: 12px; border: none; font-weight: 600;
+    cursor: pointer; font-size: 0.9rem;
+  }
+  .popup-btn.primary { background: var(--accent); color: #fff; }
+  .popup-btn.secondary { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
+  .popup input[type="text"] {
+    width: 100%; padding: 12px; border-radius: 12px; border: none;
+    background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text);
+    font-size: 0.95rem; margin-bottom: 16px; outline: none;
+  }
+
+  /* Confetti canvas */
+  #confetti { position: fixed; inset: 0; z-index: 199; pointer-events: none; display: none; }
+
+  /* Break activity */
+  .breathe-circle {
+    width: 120px; height: 120px; border-radius: 50%; margin: 16px auto;
+    background: color-mix(in srgb, var(--short) 30%, transparent);
+    border: 3px solid var(--short);
+    animation: breathe 8s ease-in-out infinite;
+  }
+  @keyframes breathe {
+    0%,100% { transform: scale(0.7); opacity: 0.6; }
+    50% { transform: scale(1.15); opacity: 1; }
+  }
+
+  /* Focus mode */
+  body.focus-mode .topbar,
+  body.focus-mode .tabs,
+  body.focus-mode .goal-dots,
+  body.focus-mode .goal-text,
+  body.focus-mode .quote { display: none !important; }
+  body.focus-mode .app { max-width: 100%; padding: 0; justify-content: center; }
+  body.focus-mode .timer-card { background: transparent; box-shadow: none; }
+  body.focus-mode .ring-wrap { width: 320px; height: 320px; }
+  body.focus-mode .digits { font-size: 4.5rem; }
+
+  /* Badge unlock toast */
+  .toast {
+    position: fixed; top: 20px; left: 50%; transform: translateX(-50%) translateY(-80px);
+    background: var(--card); color: var(--text); padding: 12px 20px;
+    border-radius: 14px; box-shadow: var(--shadow); z-index: 300;
+    font-weight: 600; transition: transform 0.4s; white-space: nowrap;
+  }
+  .toast.show { transform: translateX(-50%) translateY(0); }
+
+  /* Mobile tweaks */
+  @media (max-width: 400px) {
+    .ring-wrap { width: 220px; height: 220px; }
+    .digits { font-size: 3rem; }
+    .ctrl-btn.primary { width: 60px; height: 60px; }
+  }
+</style>
+</head>
+<body data-theme="dark" data-accent="sunset">
+
+<!-- Background scenes -->
+<div id="scene">
+  <div class="scene-layer tod-sunrise" id="sc-sunrise"></div>
+  <div class="scene-layer tod-day" id="sc-day"></div>
+  <div class="scene-layer tod-sunset" id="sc-sunset"></div>
+  <div class="scene-layer tod-night" id="sc-night"><div class="stars" id="stars"></div></div>
+  <div class="scene-layer forest" id="sc-forest"></div>
+  <div class="scene-layer ocean" id="sc-ocean"></div>
+  <div class="scene-layer space" id="sc-space"><div class="stars" id="space-stars"></div></div>
+</div>
+
+<canvas id="confetti"></canvas>
+<div class="toast" id="toast"></div>
+
+<div class="app">
+  <!-- Top bar -->
+  <div class="topbar">
+    <div class="logo">✦ Zenith</div>
+    <div class="top-actions">
+      <button class="icon-btn" id="btnTheme" title="Toggle theme">🌙</button>
+      <button class="icon-btn" id="btnSound" title="Sounds">🔊</button>
+      <button class="icon-btn" id="btnFocusMode" title="Focus mode">⛶</button>
+      <button class="icon-btn" id="btnSettings" title="Settings">⚙️</button>
+    </div>
+  </div>
+
+  <!-- Tabs -->
+  <div class="tabs">
+    <button class="tab active" data-tab="timer">Timer</button>
+    <button class="tab" data-tab="tasks">Tasks</button>
+    <button class="tab" data-tab="stats">Stats</button>
+    <button class="tab" data-tab="lab">Study Lab</button>
+  </div>
+
+  <!-- TIMER PANEL -->
+  <div class="panel active" id="panel-timer">
+    <div class="timer-card">
+      <div class="mode-switcher">
+        <button class="mode-btn active" data-mode="focus" style="--mode-color:var(--focus)">Focus</button>
+        <button class="mode-btn" data-mode="short" style="--mode-color:var(--short)">Short</button>
+        <button class="mode-btn" data-mode="long" style="--mode-color:var(--long)">Long</button>
+      </div>
+
+      <div class="ring-wrap">
+        <svg viewBox="0 0 200 200">
+          <circle class="ring-bg" cx="100" cy="100" r="90"/>
+          <circle class="ring-progress" id="ring" cx="100" cy="100" r="90"
+            stroke-dasharray="565.48" stroke-dashoffset="0"/>
+        </svg>
+        <div class="timer-digits">
+          <div class="digits" id="digits">25:00</div>
+          <div class="timer-label" id="timerLabel">Time to focus</div>
+        </div>
+      </div>
+
+      <div class="quote" id="quote">Start where you are. Use what you have. Do what you can.</div>
+
+      <div class="controls">
+        <button class="ctrl-btn" id="btnRestart" title="Restart">↻</button>
+        <button class="ctrl-btn primary" id="btnStart" title="Start / Pause">▶</button>
+        <button class="ctrl-btn" id="btnSkip" title="Skip">⏭</button>
+      </div>
+
+      <div class="goal-dots" id="goalDots"></div>
+      <div class="goal-text" id="goalText">0 / 8 pomodoros today</div>
+    </div>
+  </div>
+
+  <!-- TASKS PANEL -->
+  <div class="panel" id="panel-tasks">
+    <div class="task-input-row">
+      <input class="task-input" id="taskInput" placeholder="Add a task..." maxlength="120">
+      <select class="prio-select" id="prioSelect">
+        <option value="medium">Med</option>
+        <option value="high">High</option>
+        <option value="low">Low</option>
+      </select>
+      <button class="add-btn" id="btnAddTask">+</button>
+    </div>
+    <div class="task-filters">
+      <button class="filter-btn active" data-filter="all">All</button>
+      <button class="filter-btn" data-filter="active">Active</button>
+      <button class="filter-btn" data-filter="done">Done</button>
+    </div>
+    <div class="progress-bar-wrap"><div class="progress-bar" id="taskProgress" style="width:0%"></div></div>
+    <div class="progress-label" id="taskProgressLabel">0 of 0 done</div>
+    <ul class="task-list" id="taskList"></ul>
+  </div>
+
+  <!-- STATS PANEL -->
+  <div class="panel" id="panel-stats">
+    <div class="stats-grid">
+      <div class="stat-card"><div class="stat-value" id="statFocus">0m</div><div class="stat-label">Focus today</div></div>
+      <div class="stat-card"><div class="stat-value" id="statPoms">0</div><div class="stat-label">Pomodoros</div></div>
+      <div class="stat-card"><div class="stat-value" id="statTasks">0</div><div class="stat-label">Tasks done</div></div>
+      <div class="stat-card"><div class="stat-value" id="statRate">—</div><div class="stat-label">Completion</div></div>
+    </div>
+
+    <div class="streak-row">
+      <div class="streak-fire">🔥</div>
+      <div class="streak-info">
+        <h3><span id="streakCount">0</span>-day streak</h3>
+        <p>Keep showing up every day</p>
+      </div>
+    </div>
+
+    <div class="heatmap-wrap">
+      <div class="heatmap-title">Study heatmap (last 28 days)</div>
+      <div class="heatmap" id="heatmap"></div>
+      <div class="hm-legend">
+        Less <div class="hm-cell" style="width:12px;height:12px"></div>
+        <div class="hm-cell l1" style="width:12px;height:12px"></div>
+        <div class="hm-cell l2" style="width:12px;height:12px"></div>
+        <div class="hm-cell l3" style="width:12px;height:12px"></div>
+        <div class="hm-cell l4" style="width:12px;height:12px"></div> More
+      </div>
+    </div>
+
+    <div class="badges-wrap">
+      <div class="badges-title">Streak badges</div>
+      <div class="badge-shelf" id="badgeShelf"></div>
+    </div>
+
+    <div class="report-card">
+      <div class="report-grade" id="reportGrade">—</div>
+      <div class="report-stats" id="reportStats">Complete a session to unlock your daily report.</div>
+      <button class="dl-btn" id="btnDownloadReport">Download as image</button>
+    </div>
+  </div>
+
+  <!-- STUDY LAB PANEL -->
+  <div class="panel" id="panel-lab">
+    <div class="tod-card" id="todCard"></div>
+    <div id="techCards"></div>
+  </div>
+</div>
+
+<!-- Settings modal -->
+<div class="modal-overlay" id="settingsModal">
+  <div class="modal">
+    <h2>Settings</h2>
+    <div class="setting-group">
+      <h3>Timer durations (minutes)</h3>
+      <div class="setting-row"><label>Focus</label><input type="number" id="setFocus" min="1" max="90" value="25"></div>
+      <div class="setting-row"><label>Short break</label><input type="number" id="setShort" min="1" max="30" value="5"></div>
+      <div class="setting-row"><label>Long break</label><input type="number" id="setLong" min="1" max="60" value="15"></div>
+      <div class="setting-row"><label>Daily goal (poms)</label><input type="number" id="setGoal" min="1" max="20" value="8"></div>
+    </div>
+    <div class="setting-group">
+      <h3>Accent theme</h3>
+      <div class="accent-pills">
+        <button class="pill active" data-accent="sunset">Sunset</button>
+        <button class="pill" data-accent="blue">Blue</button>
+        <button class="pill" data-accent="purple">Purple</button>
+        <button class="pill" data-accent="green">Green</button>
+      </div>
+    </div>
+    <div class="setting-group">
+      <h3>Background scene</h3>
+      <div class="scene-pills">
+        <button class="pill active" data-scene="tod">Time of Day</button>
+        <button class="pill" data-scene="forest">Forest</button>
+        <button class="pill" data-scene="ocean">Ocean</button>
+        <button class="pill" data-scene="space">Space</button>
+      </div>
+    </div>
+    <div class="setting-group">
+      <h3>Preferences</h3>
+      <div class="setting-row">
+        <label>Sound effects</label>
+        <div class="switch on" id="swSound"></div>
+      </div>
+      <div class="setting-row">
+        <label>Notifications</label>
+        <div class="switch on" id="swNotif"></div>
+      </div>
+    </div>
+    <button class="danger-btn" id="btnReset">Reset all data</button>
+    <button class="modal-close" id="btnCloseSettings">Close</button>
+  </div>
+</div>
+
+<!-- Sound panel -->
+<div class="sound-panel" id="soundPanel">
+  <div class="sound-row"><label>🌧 Rain</label><input type="range" id="volRain" min="0" max="100" value="0"></div>
+  <div class="sound-row"><label>🟤 Brown</label><input type="range" id="volBrown" min="0" max="100" value="0"></div>
+  <div class="sound-row"><label>☕ Cafe</label><input type="range" id="volCafe" min="0" max="100" value="0"></div>
+  <div class="playlist-section">
+    <div style="display:flex;gap:8px;align-items:center">
+      <label style="font-size:0.85rem">Your playlist</label>
+      <input type="file" id="fileSongs" accept="audio/*" multiple style="font-size:0.7rem;flex:1;color:var(--muted)">
+    </div>
+    <div class="playlist-controls">
+      <button class="pl-btn" id="plPrev">⏮</button>
+      <button class="pl-btn play" id="plPlay">▶</button>
+      <button class="pl-btn" id="plNext">⏭</button>
+      <span id="songName">No songs added</span>
+      <input type="range" id="volPlaylist" min="0" max="100" value="70" style="width:70px;accent-color:var(--accent)">
+    </div>
+  </div>
+</div>
+
+<!-- Intention popup -->
+<div class="popup-overlay" id="intentionPopup">
+  <div class="popup">
+    <h2>Set your intention</h2>
+    <p>What will you finish in this session?</p>
+    <input type="text" id="intentionInput" placeholder="e.g. Finish chapter 3 notes..." maxlength="100">
+    <div class="popup-btns">
+      <button class="popup-btn secondary" id="intentionSkip">Skip</button>
+      <button class="popup-btn primary" id="intentionStart">Start focusing</button>
+    </div>
+  </div>
+</div>
+
+<!-- Completion check popup -->
+<div class="popup-overlay" id="completePopup">
+  <div class="popup">
+    <h2>Session complete</h2>
+    <p id="completeQuestion">Did you finish what you set out to do?</p>
+    <div class="popup-btns">
+      <button class="popup-btn secondary" id="completeNo">No</button>
+      <button class="popup-btn primary" id="completeYes">Yes ✓</button>
+    </div>
+  </div>
+</div>
+
+<!-- Celebration popup -->
+<div class="popup-overlay" id="celebPopup">
+  <div class="popup">
+    <h2>Pomodoro done 🎉</h2>
+    <p id="celebText">You focused for 25 minutes!</p>
+    <div class="popup-btns">
+      <button class="popup-btn secondary" id="celebClose">Close</button>
+      <button class="popup-btn primary" id="celebBreak">Start break</button>
+    </div>
+  </div>
+</div>
+
+<!-- Break activity popup -->
+<div class="popup-overlay" id="breakPopup">
+  <div class="popup">
+    <h2 id="breakTitle">Break time</h2>
+    <p id="breakDesc">Take a moment to stretch.</p>
+    <div id="breatheAnim" style="display:none"><div class="breathe-circle"></div><p style="font-size:0.8rem;color:var(--muted)">Breathe in… hold… breathe out…</p></div>
+    <div class="popup-btns">
+      <button class="popup-btn secondary" id="breakAnother">Show another</button>
+      <button class="popup-btn primary" id="breakClose">Got it</button>
+    </div>
+  </div>
+</div>
+
+<!-- Badge unlock popup -->
+<div class="popup-overlay" id="badgePopup">
+  <div class="popup">
+    <h2>Badge unlocked! 🏆</h2>
+    <p id="badgeText" style="font-size:1.5rem"></p>
+    <div class="popup-btns">
+      <button class="popup-btn primary" id="badgeClose">Awesome!</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   ZENITH — Pomodoro Focus Timer
+   Single-file HTML/CSS/JS · localStorage · Web Audio · Canvas
+   ============================================================ */
+
+const CIRC = 2 * Math.PI * 90; // 565.48
+
+// ---------- STATE ----------
+const defaultState = {
+  theme: 'dark',
+  accent: 'sunset',
+  scene: 'tod',
+  durations: { focus: 25, short: 5, long: 15 },
+  dailyGoal: 8,
+  soundOn: true,
+  notifOn: true,
+  tasks: [],
+  stats: {},          // date -> { poms, focusMin, intentions: {done,total}, tasksDone }
+  streak: 0,
+  lastStudyDate: null,
+  badges: {},         // '3','7','14','30' -> true
+  focusedTaskId: null,
+  totalIntentions: 0,
+  completedIntentions: 0
+};
+
+let S = load();
+let mode = 'focus';          // focus | short | long
+let remaining = S.durations.focus * 60;
+let totalSecs = remaining;
+let running = false;
+let interval = null;
+let pomCount = 0;           // consecutive poms this cycle (for long break)
+let currentIntention = '';
+let taskFilter = 'all';
+let playlist = [];
+let plIndex = 0;
+let plAudio = null;
+let audioCtx = null;
+let ambientNodes = {};
+
+// ---------- QUOTES ----------
+const QUOTES = [
+  "Start where you are. Use what you have. Do what you can.",
+  "Small steps every day beat big plans that never start.",
+  "Focus is a muscle — you're training it right now.",
+  "You don't have to be perfect. You just have to begin.",
+  "One pomodoro at a time. That's how mountains move.",
+  "The best time to plant a tree was 20 years ago. The second best is now.",
+  "Distraction is the enemy of depth. Choose depth.",
+  "Your future self is watching. Make them proud.",
+  "Progress, not perfection.",
+  "Deep work is rare. And valuable. Be rare.",
+  "The only way out is through. Start the timer.",
+  "Consistency compounds. Show up again.",
+  "A focused hour beats a distracted day.",
+  "You are capable of more than you think — prove it quietly.",
+  "Study like your dreams depend on it. They do."
+];
+
+// ---------- TECHNIQUES ----------
+const TECHNIQUES = [
+  {
+    name: "Pomodoro Technique",
+    by: "Francesco Cirillo",
+    steps: ["1. Pick one task and set a 25-minute timer.", "2. Work with full focus until the timer rings.", "3. Take a 5-minute break, then repeat. After 4 cycles, take a longer break."],
+    tip: "Try it: Start your next session right now with a clear intention."
+  },
+  {
+    name: "Feynman Technique",
+    by: "Richard Feynman",
+    steps: ["1. Choose a concept and explain it in plain language as if teaching a child.", "2. Identify gaps where your explanation breaks down.", "3. Go back to the source, fill the gaps, and simplify again."],
+    tip: "Try it: After studying, close the book and teach the idea out loud."
+  },
+  {
+    name: "Spaced Repetition",
+    by: "Hermann Ebbinghaus (forgetting curve)",
+    steps: ["1. Review new material within 24 hours.", "2. Review again after a few days, then a week, then longer intervals.", "3. Increase the gap each time you recall successfully."],
+    tip: "Try it: Schedule a quick review of today's notes for tomorrow morning."
+  },
+  {
+    name: "Active Recall",
+    by: "Roediger & Karpicke (testing effect)",
+    steps: ["1. After reading, close the material.", "2. Write or speak everything you remember.", "3. Check against the source and note what you missed."],
+    tip: "Try it: Turn your notes into questions and answer them from memory."
+  },
+  {
+    name: "Cornell Notes",
+    by: "Walter Pauk",
+    steps: ["1. Divide the page: cues on the left, notes on the right, summary at the bottom.", "2. During class/study, write notes on the right.", "3. After, add cue questions and a short summary."],
+    tip: "Try it: Use the cue column to quiz yourself before the next lecture."
+  },
+  {
+    name: "Interleaving",
+    by: "Cognitive science research",
+    steps: ["1. Mix related topics or problem types in one study block.", "2. Switch between them instead of blocking one topic for hours.", "3. Reflect on the differences and similarities."],
+    tip: "Try it: Alternate between two subjects every pomodoro today."
+  }
+];
+
+const BREAK_ACTIVITIES = [
+  { title: "Stretch it out", desc: "Stand up, roll your shoulders, stretch your arms overhead, and gently twist your torso. 60 seconds is enough." },
+  { title: "Drink water", desc: "Grab a glass of water. Hydration keeps your brain sharp for the next focus block." },
+  { title: "20-20-20 eye rest", desc: "Look at something 20 feet away for 20 seconds. Give your eyes a break from the screen." },
+  { title: "1-minute breathing", desc: "Follow the circle. Breathe in as it grows, out as it shrinks. Just one minute.", breathe: true }
+];
+
+const BADGES = [
+  { id: '3', name: '3-Day Flame', icon: '🔥' },
+  { id: '7', name: '7-Day Blaze', icon: '🔥🔥' },
+  { id: '14', name: '14-Day Inferno', icon: '⚡' },
+  { id: '30', name: '30-Day Legend', icon: '🏆' }
+];
+
+// ---------- PERSISTENCE ----------
+function load() {
+  try {
+    const raw = localStorage.getItem('zenith');
+    if (!raw) return structuredClone(defaultState);
+    return { ...structuredClone(defaultState), ...JSON.parse(raw) };
+  } catch { return structuredClone(defaultState); }
+}
+function save() {
+  localStorage.setItem('zenith', JSON.stringify(S));
+}
+
+// ---------- HELPERS ----------
+function todayKey() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+function ensureToday() {
+  const k = todayKey();
+  if (!S.stats[k]) S.stats[k] = { poms: 0, focusMin: 0, intentions: { done: 0, total: 0 }, tasksDone: 0 };
+  return S.stats[k];
+}
+function fmt(secs) {
+  const m = Math.floor(secs / 60);
+  const s = secs % 60;
+  return `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+}
+function modeColor() {
+  if (mode === 'focus') return getComputedStyle(document.body).getPropertyValue('--focus').trim() || '#FF6B5E';
+  if (mode === 'short') return '#3DDBA7';
+  return '#9B7BFF';
+}
+function setModeColor() {
+  const c = modeColor();
+  document.documentElement.style.setProperty('--mode-color', c);
+  const ring = document.getElementById('ring');
+  ring.style.stroke = c;
+}
+function updateRing() {
+  const offset = CIRC * (1 - remaining / totalSecs);
+  document.getElementById('ring').style.strokeDashoffset = offset;
+}
+function updateDigits() {
+  document.getElementById('digits').textContent = fmt(remaining);
+  document.title = running ? `${fmt(remaining)} · Zenith` : 'Zenith — Focus Timer';
+}
+function randomQuote() {
+  document.getElementById('quote').textContent = QUOTES[Math.floor(Math.random() * QUOTES.length)];
+}
+
+// ---------- TIMER CORE ----------
+function setMode(m, reset = true) {
+  mode = m;
+  document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === m));
+  const labels = { focus: 'Time to focus', short: 'Short break', long: 'Long break' };
+  document.getElementById('timerLabel').textContent = labels[m];
+  if (reset) {
+    const mins = S.durations[m === 'focus' ? 'focus' : m === 'short' ? 'short' : 'long'];
+    remaining = mins * 60;
+    totalSecs = remaining;
+  }
+  setModeColor();
+  updateRing();
+  updateDigits();
+  document.getElementById('btnStart').textContent = '▶';
+  running = false;
+  clearInterval(interval);
+}
+
+function tick() {
+  if (remaining <= 0) {
+    clearInterval(interval);
+    running = false;
+    document.getElementById('btnStart').textContent = '▶';
+    onTimerComplete();
+    return;
+  }
+  remaining--;
+  updateDigits();
+  updateRing();
+}
+
+function startTimer() {
+  if (running) {
+    running = false;
+    clearInterval(interval);
+    document.getElementById('btnStart').textContent = '▶';
+    return;
+  }
+  // Intention only for focus mode when starting fresh
+  if (mode === 'focus' && remaining === totalSecs) {
+    showIntention();
+    return;
+  }
+  reallyStart();
+}
+
+function reallyStart() {
+  running = true;
+  document.getElementById('btnStart').textContent = '⏸';
+  interval = setInterval(tick, 1000);
+  if (mode === 'focus') randomQuote();
+}
+
+function restartTimer() {
+  clearInterval(interval);
+  running = false;
+  const mins = S.durations[mode === 'focus' ? 'focus' : mode === 'short' ? 'short' : 'long'];
+  remaining = mins * 60;
+  totalSecs = remaining;
+  updateDigits();
+  updateRing();
+  document.getElementById('btnStart').textContent = '▶';
+}
+
+function skipTimer() {
+  clearInterval(interval);
+  running = false;
+  remaining = 0;
+  onTimerComplete();
+}
+
+function onTimerComplete() {
+  playChime();
+  notify(`${mode === 'focus' ? 'Pomodoro' : 'Break'} complete!`);
+
+  if (mode === 'focus') {
+    // Record stats
+    const st = ensureToday();
+    st.poms++;
+    st.focusMin += S.durations.focus;
+    pomCount++;
+    S.totalIntentions = (S.totalIntentions || 0);
+    // Intention completion asked after celebration
+    updateStreak();
+    checkBadges();
+    // Count toward focused task
+    if (S.focusedTaskId) {
+      const t = S.tasks.find(x => x.id === S.focusedTaskId);
+      if (t) { t.poms = (t.poms || 0) + 1; }
+    }
+    save();
+    renderGoalDots();
+    renderStats();
+    renderTasks();
+    showCelebration();
+  } else {
+    // Break finished → back to focus
+    setMode('focus');
+  }
+}
+
+function afterCelebration(startBreak) {
+  hidePopup('celebPopup');
+  // Ask intention completion
+  if (currentIntention) {
+    document.getElementById('completeQuestion').textContent =
+      `Did you finish: “${currentIntention}”?`;
+    showPopup('completePopup');
+  } else {
+    proceedAfterComplete(startBreak);
+  }
+  // store startBreak flag temporarily
+  window._startBreak = startBreak;
+}
+
+function onCompleteAnswer(yes) {
+  hidePopup('completePopup');
+  const st = ensureToday();
+  st.intentions.total++;
+  if (yes) st.intentions.done++;
+  S.totalIntentions = (S.totalIntentions || 0) + 1;
+  if (yes) S.completedIntentions = (S.completedIntentions || 0) + 1;
+  currentIntention = '';
+  save();
+  renderStats();
+  proceedAfterComplete(window._startBreak);
+}
+
+function proceedAfterComplete(startBreak) {
+  if (startBreak) {
+    if (pomCount > 0 && pomCount % 4 === 0) {
+      setMode('long');
+    } else {
+      setMode('short');
+    }
+    showBreakActivity();
+  } else {
+    setMode('focus');
+  }
+}
+
+// ---------- STREAKS & BADGES ----------
+function updateStreak() {
+  const today = todayKey();
+  const yesterday = (() => {
+    const d = new Date(); d.setDate(d.getDate() - 1);
+    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  })();
+
+  if (S.lastStudyDate === today) {
+    // already counted today
+  } else if (S.lastStudyDate === yesterday) {
+    S.streak = (S.streak || 0) + 1;
+    S.lastStudyDate = today;
+  } else {
+    S.streak = 1;
+    S.lastStudyDate = today;
+  }
+  save();
+}
+
+function checkBadges() {
+  const s = S.streak || 0;
+  BADGES.forEach(b => {
+    const days = parseInt(b.id);
+    if (s >= days && !S.badges[b.id]) {
+      S.badges[b.id] = true;
+      save();
+      showBadgeUnlock(b);
+    }
+  });
+  renderBadges();
+}
+
+function showBadgeUnlock(b) {
+  document.getElementById('badgeText').textContent = `${b.icon} ${b.name}`;
+  showPopup('badgePopup');
+}
+
+// ---------- UI RENDERS ----------
+function renderGoalDots() {
+  const st = ensureToday();
+  const goal = S.dailyGoal;
+  const done = st.poms;
+  const wrap = document.getElementById('goalDots');
+  wrap.innerHTML = '';
+  for (let i = 0; i < goal; i++) {
+    const d = document.createElement('div');
+    d.className = 'goal-dot' + (i < done ? ' filled' : '');
+    wrap.appendChild(d);
+  }
+  document.getElementById('goalText').textContent = `${done} / ${goal} pomodoros today`;
+}
+
+function renderTasks() {
+  const list = document.getElementById('taskList');
+  let tasks = S.tasks;
+  if (taskFilter === 'active') tasks = tasks.filter(t => !t.done);
+  if (taskFilter === 'done') tasks = tasks.filter(t => t.done);
+
+  const total = S.tasks.length;
+  const doneCount = S.tasks.filter(t => t.done).length;
+  document.getElementById('taskProgress').style.width = total ? `${(doneCount/total)*100}%` : '0%';
+  document.getElementById('taskProgressLabel').textContent = `${doneCount} of ${total} done`;
+
+  if (!tasks.length) {
+    list.innerHTML = '<div class="empty-tasks">No tasks yet. Add one above ✨</div>';
+    return;
+  }
+  list.innerHTML = tasks.map(t => `
+    <li class="task-item ${t.done ? 'done' : ''}" data-id="${t.id}">
+      <div class="task-check" onclick="toggleTask('${t.id}')">${t.done ? '✓' : ''}</div>
+      <div class="task-text" contenteditable="false" ondblclick="editTask(this,'${t.id}')">${esc(t.text)}</div>
+      <span class="prio-badge prio-${t.prio}">${t.prio}</span>
+      <span class="task-poms">🍅 ${t.poms || 0}</span>
+      <div class="task-actions">
+        <button class="task-act focus-btn" title="Focus on this" onclick="focusTask('${t.id}')">◎</button>
+        <button class="task-act" title="Delete" onclick="deleteTask('${t.id}')">✕</button>
+      </div>
+    </li>
+  `).join('');
+}
+
+function esc(s) {
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+function renderStats() {
+  const st = ensureToday();
+  document.getElementById('statFocus').textContent = st.focusMin >= 60
+    ? `${Math.floor(st.focusMin/60)}h ${st.focusMin%60}m` : `${st.focusMin}m`;
+  document.getElementById('statPoms').textContent = st.poms;
+  document.getElementById('statTasks').textContent = S.tasks.filter(t => t.done).length;
+  const rate = st.intentions.total
+    ? Math.round((st.intentions.done / st.intentions.total) * 100) + '%'
+    : '—';
+  document.getElementById('statRate').textContent = rate;
+  document.getElementById('streakCount').textContent = S.streak || 0;
+
+  // Heatmap last 28 days
+  const hm = document.getElementById('heatmap');
+  hm.innerHTML = '';
+  for (let i = 27; i >= 0; i--) {
+    const d = new Date(); d.setDate(d.getDate() - i);
+    const k = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    const cell = document.createElement('div');
+    cell.className = 'hm-cell';
+    const p = (S.stats[k] && S.stats[k].poms) || 0;
+    if (p >= 8) cell.classList.add('l4');
+    else if (p >= 5) cell.classList.add('l3');
+    else if (p >= 3) cell.classList.add('l2');
+    else if (p >= 1) cell.classList.add('l1');
+    cell.title = `${k}: ${p} poms`;
+    hm.appendChild(cell);
+  }
+
+  // Report card
+  const grade = calcGrade(st);
+  document.getElementById('reportGrade').textContent = grade;
+  document.getElementById('reportStats').innerHTML =
+    `Focus: <b>${st.focusMin} min</b> · Poms: <b>${st.poms}</b> · Tasks: <b>${S.tasks.filter(t=>t.done).length}</b><br>
+     Streak: <b>${S.streak || 0}</b> · Completion: <b>${rate}</b>`;
+}
+
+function calcGrade(st) {
+  const score = st.poms * 2 + (st.focusMin / 25) + (st.intentions.total ? (st.intentions.done / st.intentions.total) * 3 : 0);
+  if (score >= 12) return 'A+: Deep Focus Day';
+  if (score >= 9) return 'A: Strong Focus';
+  if (score >= 6) return 'B: Solid Session';
+  if (score >= 3) return 'C: Getting Started';
+  if (st.poms > 0) return 'D: Keep Going';
+  return '— Start focusing!';
+}
+
+function renderBadges() {
+  const shelf = document.getElementById('badgeShelf');
+  shelf.innerHTML = BADGES.map(b => `
+    <div class="badge ${S.badges[b.id] ? 'unlocked' : ''}">
+      <div class="badge-icon">${b.icon}</div>
+      <div class="badge-name">${b.name}</div>
+    </div>
+  `).join('');
+}
+
+function renderLab() {
+  // Technique of the day based on day of year
+  const day = Math.floor((Date.now() - new Date(new Date().getFullYear(), 0, 0)) / 86400000);
+  const tod = TECHNIQUES[day % TECHNIQUES.length];
+  document.getElementById('todCard').innerHTML = `
+    <div class="tod-label">Technique of the Day</div>
+    <div class="tod-name">${tod.name}</div>
+    <div class="tod-by">${tod.by}</div>
+    <div class="tod-steps">${tod.steps.join('<br>')}</div>
+    <div class="tod-tip">${tod.tip}</div>
+  `;
+  document.getElementById('techCards').innerHTML = TECHNIQUES.map(t => `
+    <div class="tech-card">
+      <div class="tech-header">
+        <div>
+          <div class="tech-name">${t.name}</div>
+          <div class="tech-by">${t.by}</div>
+        </div>
+      </div>
+      <div class="tech-steps">${t.steps.join('<br>')}</div>
+      <div class="tech-tip">${t.tip}</div>
+    </div>
+  `).join('');
+}
+
+// ---------- TASK ACTIONS ----------
+window.toggleTask = function(id) {
+  const t = S.tasks.find(x => x.id === id);
+  if (!t) return;
+  t.done = !t.done;
+  if (t.done) {
+    const st = ensureToday();
+    st.tasksDone++;
+  }
+  save();
+  renderTasks();
+  renderStats();
+};
+window.editTask = function(el, id) {
+  el.contentEditable = true;
+  el.focus();
+  el.addEventListener('blur', function handler() {
+    el.contentEditable = false;
+    const t = S.tasks.find(x => x.id === id);
+    if (t) { t.text = el.textContent.trim() || t.text; save(); }
+    el.removeEventListener('blur', handler);
+  }, { once: true });
+  el.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); el.blur(); } });
+};
+window.deleteTask = function(id) {
+  S.tasks = S.tasks.filter(x => x.id !== id);
+  if (S.focusedTaskId === id) S.focusedTaskId = null;
+  save();
+  renderTasks();
+};
+window.focusTask = function(id) {
+  S.focusedTaskId = id;
+  save();
+  // Switch to timer tab
+  document.querySelector('[data-tab="timer"]').click();
+  showToast('Focusing on this task ◎');
+};
+
+// ---------- POPUPS ----------
+function showPopup(id) { document.getElementById(id).classList.add('open'); }
+function hidePopup(id) { document.getElementById(id).classList.remove('open'); }
+
+function showIntention() {
+  document.getElementById('intentionInput').value = '';
+  showPopup('intentionPopup');
+}
+
+function showCelebration() {
+  document.getElementById('celebText').textContent = `You focused for ${S.durations.focus} minutes!`;
+  showPopup('celebPopup');
+  launchConfetti();
+}
+
+function showBreakActivity() {
+  const act = BREAK_ACTIVITIES[Math.floor(Math.random() * BREAK_ACTIVITIES.length)];
+  document.getElementById('breakTitle').textContent = act.title;
+  document.getElementById('breakDesc').textContent = act.desc;
+  document.getElementById('breatheAnim').style.display = act.breathe ? 'block' : 'none';
+  showPopup('breakPopup');
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+// ---------- CONFETTI ----------
+function launchConfetti() {
+  const canvas = document.getElementById('confetti');
+  canvas.style.display = 'block';
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  const ctx = canvas.getContext('2d');
+  const pieces = [];
+  const colors = ['#FF6B5E', '#3DDBA7', '#9B7BFF', '#FFB84D', '#4B8BFF', '#EEF0FF'];
+  for (let i = 0; i < 120; i++) {
+    pieces.push({
+      x: Math.random() * canvas.width,
+      y: Math.random() * canvas.height - canvas.height,
+      w: 6 + Math.random() * 6,
+      h: 4 + Math.random() * 4,
+      color: colors[Math.floor(Math.random() * colors.length)],
+      vy: 2 + Math.random() * 4,
+      vx: -2 + Math.random() * 4,
+      rot: Math.random() * 360,
+      vr: -3 + Math.random() * 6
+    });
+  }
+  let frames = 0;
+  function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    pieces.forEach(p => {
+      p.x += p.vx; p.y += p.vy; p.rot += p.vr;
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot * Math.PI / 180);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(-p.w/2, -p.h/2, p.w, p.h);
+      ctx.restore();
+    });
+    frames++;
+    if (frames < 120) requestAnimationFrame(draw);
+    else { canvas.style.display = 'none'; ctx.clearRect(0,0,canvas.width,canvas.height); }
+  }
+  draw();
+}
+
+// ---------- SOUND (Web Audio) ----------
+function ensureAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+function playChime() {
+  if (!S.soundOn) return;
+  ensureAudio();
+  const now = audioCtx.currentTime;
+  [523.25, 659.25, 783.99].forEach((freq, i) => {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.15, now + i * 0.12);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.12 + 0.6);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(now + i * 0.12);
+    osc.stop(now + i * 0.12 + 0.7);
+  });
+}
+
+function startAmbient(type, vol) {
+  ensureAudio();
+  stopAmbient(type);
+  if (vol <= 0) return;
+  const gain = audioCtx.createGain();
+  gain.gain.value = vol / 100 * 0.3;
+  gain.connect(audioCtx.destination);
+
+  if (type === 'brown') {
+    const bufferSize = 2 * audioCtx.sampleRate;
+    const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < bufferSize; i++) {
+      const white = Math.random() * 2 - 1;
+      data[i] = (last + (0.02 * white)) / 1.02;
+      last = data[i];
+      data[i] *= 3.5;
+    }
+    const src = audioCtx.createBufferSource();
+    src.buffer = buffer; src.loop = true;
+    src.connect(gain); src.start();
+    ambientNodes.brown = { src, gain };
+  } else if (type === 'rain') {
+    // Filtered noise approximating rain
+    const bufferSize = 2 * audioCtx.sampleRate;
+    const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+    const src = audioCtx.createBufferSource();
+    src.buffer = buffer; src.loop = true;
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'lowpass'; filter.frequency.value = 800;
+    src.connect(filter); filter.connect(gain); src.start();
+    ambientNodes.rain = { src, gain, filter };
+  } else if (type === 'cafe') {
+    // Soft noise + occasional soft tones
+    const bufferSize = 2 * audioCtx.sampleRate;
+    const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * 0.15;
+    const src = audioCtx.createBufferSource();
+    src.buffer = buffer; src.loop = true;
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'bandpass'; filter.frequency.value = 400; filter.Q.value = 0.5;
+    src.connect(filter); filter.connect(gain); src.start();
+    ambientNodes.cafe = { src, gain, filter };
+  }
+}
+
+function stopAmbient(type) {
+  if (ambientNodes[type]) {
+    try { ambientNodes[type].src.stop(); } catch {}
+    delete ambientNodes[type];
+  }
+}
+
+function setAmbientVol(type, vol) {
+  if (vol <= 0) { stopAmbient(type); return; }
+  if (ambientNodes[type]) {
+    ambientNodes[type].gain.gain.value = vol / 100 * 0.3;
+  } else {
+    startAmbient(type, vol);
+  }
+}
+
+// ---------- NOTIFICATIONS ----------
+function notify(body) {
+  if (!S.notifOn) return;
+  if (Notification.permission === 'granted') {
+    new Notification('Zenith', { body, icon: undefined });
+  } else if (Notification.permission !== 'denied') {
+    Notification.requestPermission().then(p => {
+      if (p === 'granted') new Notification('Zenith', { body });
+    });
+  }
+}
+
+// ---------- REPORT CARD DOWNLOAD ----------
+function downloadReport() {
+  const st = ensureToday();
+  const canvas = document.createElement('canvas');
+  canvas.width = 600; canvas.height = 400;
+  const ctx = canvas.getContext('2d');
+  // Background
+  ctx.fillStyle = '#0F1226';
+  ctx.fillRect(0, 0, 600, 400);
+  // Accent bar
+  ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--accent').trim() || '#FF6B5E';
+  ctx.fillRect(0, 0, 600, 6);
+  // Title
+  ctx.fillStyle = '#EEF0FF';
+  ctx.font = 'bold 28px system-ui';
+  ctx.fillText('✦ Zenith Daily Report', 40, 55);
+  // Date
+  ctx.font = '14px system-ui';
+  ctx.fillStyle = '#9AA0C8';
+  ctx.fillText(todayKey(), 40, 80);
+  // Grade
+  ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--accent').trim() || '#FF6B5E';
+  ctx.font = 'bold 32px system-ui';
+  ctx.fillText(calcGrade(st), 40, 140);
+  // Stats
+  ctx.fillStyle = '#EEF0FF';
+  ctx.font = '18px system-ui';
+  const lines = [
+    `Focus time: ${st.focusMin} minutes`,
+    `Pomodoros: ${st.poms}`,
+    `Tasks completed: ${S.tasks.filter(t => t.done).length}`,
+    `Streak: ${S.streak || 0} days`,
+    `Intention completion: ${st.intentions.total ? Math.round(st.intentions.done/st.intentions.total*100)+'%' : '—'}`
+  ];
+  lines.forEach((l, i) => ctx.fillText(l, 40, 190 + i * 32));
+  // Footer
+  ctx.fillStyle = '#9AA0C8';
+  ctx.font = '12px system-ui';
+  ctx.fillText('Made with Zenith · Focus deeper', 40, 380);
+
+  const a = document.createElement('a');
+  a.download = `zenith-report-${todayKey()}.png`;
+  a.href = canvas.toDataURL('image/png');
+  a.click();
+}
+
+// ---------- SCENES ----------
+function applyScene() {
+  document.querySelectorAll('.scene-layer').forEach(l => l.classList.remove('active'));
+  if (S.scene === 'tod') {
+    const h = new Date().getHours();
+    let id = 'sc-night';
+    if (h >= 5 && h < 8) id = 'sc-sunrise';
+    else if (h >= 8 && h < 17) id = 'sc-day';
+    else if (h >= 17 && h < 20) id = 'sc-sunset';
+    document.getElementById(id).classList.add('active');
+  } else {
+    document.getElementById('sc-' + S.scene).classList.add('active');
+  }
+}
+
+function makeStars(containerId, count) {
+  const c = document.getElementById(containerId);
+  if (!c || c.children.length) return;
+  for (let i = 0; i < count; i++) {
+    const s = document.createElement('div');
+    s.className = 'star';
+    s.style.width = s.style.height = (1 + Math.random() * 2) + 'px';
+    s.style.left = Math.random() * 100 + '%';
+    s.style.top = Math.random() * 100 + '%';
+    s.style.animationDelay = Math.random() * 3 + 's';
+    c.appendChild(s);
+  }
+}
+
+// ---------- INIT & EVENTS ----------
+function applyTheme() {
+  document.body.dataset.theme = S.theme;
+  document.body.dataset.accent = S.accent;
+  document.getElementById('btnTheme').textContent = S.theme === 'dark' ? '🌙' : '☀️';
+}
+
+function init() {
+  applyTheme();
+  applyScene();
+  makeStars('stars', 80);
+  makeStars('space-stars', 120);
+  setMode('focus');
+  randomQuote();
+  renderGoalDots();
+  renderTasks();
+  renderStats();
+  renderBadges();
+  renderLab();
+
+  // Settings values
+  document.getElementById('setFocus').value = S.durations.focus;
+  document.getElementById('setShort').value = S.durations.short;
+  document.getElementById('setLong').value = S.durations.long;
+  document.getElementById('setGoal').value = S.dailyGoal;
+  document.getElementById('swSound').classList.toggle('on', S.soundOn);
+  document.getElementById('swNotif').classList.toggle('on', S.notifOn);
+  document.querySelectorAll('[data-accent]').forEach(p => p.classList.toggle('active', p.dataset.accent === S.accent));
+  document.querySelectorAll('[data-scene]').forEach(p => p.classList.toggle('active', p.dataset.scene === S.scene));
+
+  // Update TOD scene every minute
+  setInterval(() => { if (S.scene === 'tod') applyScene(); }, 60000);
+}
+
+// Tab switching
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('panel-' + tab.dataset.tab).classList.add('active');
+    if (tab.dataset.tab === 'stats') renderStats();
+  });
+});
+
+// Mode buttons
+document.querySelectorAll('.mode-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    if (running) return;
+    setMode(btn.dataset.mode);
+  });
+});
+
+// Timer controls
+document.getElementById('btnStart').addEventListener('click', startTimer);
+document.getElementById('btnRestart').addEventListener('click', restartTimer);
+document.getElementById('btnSkip').addEventListener('click', skipTimer);
+
+// Spacebar
+document.addEventListener('keydown', e => {
+  if (e.code === 'Space' && !['INPUT','TEXTAREA'].includes(document.activeElement.tagName) && !document.activeElement.isContentEditable) {
+    e.preventDefault();
+    startTimer();
+  }
+  if (e.code === 'Escape') {
+    document.body.classList.remove('focus-mode');
+    hidePopup('settingsModal');
+    document.getElementById('soundPanel').classList.remove('open');
+  }
+});
+
+// Theme toggle
+document.getElementById('btnTheme').addEventListener('click', () => {
+  S.theme = S.theme === 'dark' ? 'light' : 'dark';
+  applyTheme();
+  save();
+});
+
+// Focus mode
+document.getElementById('btnFocusMode').addEventListener('click', () => {
+  document.body.classList.toggle('focus-mode');
+});
+
+// Settings
+document.getElementById('btnSettings').addEventListener('click', () => showPopup('settingsModal'));
+document.getElementById('btnCloseSettings').addEventListener('click', () => {
+  // Save duration changes
+  S.durations.focus = Math.max(1, +document.getElementById('setFocus').value || 25);
+  S.durations.short = Math.max(1, +document.getElementById('setShort').value || 5);
+  S.durations.long = Math.max(1, +document.getElementById('setLong').value || 15);
+  S.dailyGoal = Math.max(1, +document.getElementById('setGoal').value || 8);
+  if (!running) setMode(mode);
+  renderGoalDots();
+  save();
+  hidePopup('settingsModal');
+});
+document.getElementById('swSound').addEventListener('click', function() {
+  this.classList.toggle('on');
+  S.soundOn = this.classList.contains('on');
+  save();
+});
+document.getElementById('swNotif').addEventListener('click', function() {
+  this.classList.toggle('on');
+  S.notifOn = this.classList.contains('on');
+  if (S.notifOn) Notification.requestPermission();
+  save();
+});
+document.querySelectorAll('.accent-pills .pill').forEach(p => {
+  p.addEventListener('click', () => {
+    document.querySelectorAll('.accent-pills .pill').forEach(x => x.classList.remove('active'));
+    p.classList.add('active');
+    S.accent = p.dataset.accent;
+    applyTheme();
+    setModeColor();
+    save();
+  });
+});
+document.querySelectorAll('.scene-pills .pill').forEach(p => {
+  p.addEventListener('click', () => {
+    document.querySelectorAll('.scene-pills .pill').forEach(x => x.classList.remove('active'));
+    p.classList.add('active');
+    S.scene = p.dataset.scene;
+    applyScene();
+    save();
+  });
+});
+document.getElementById('btnReset').addEventListener('click', () => {
+  if (confirm('Reset ALL data? This cannot be undone.')) {
+    localStorage.removeItem('zenith');
+    location.reload();
+  }
+});
+
+// Sound panel
+document.getElementById('btnSound').addEventListener('click', () => {
+  document.getElementById('soundPanel').classList.toggle('open');
+});
+document.getElementById('volRain').addEventListener('input', e => setAmbientVol('rain', +e.target.value));
+document.getElementById('volBrown').addEventListener('input', e => setAmbientVol('brown', +e.target.value));
+document.getElementById('volCafe').addEventListener('input', e => setAmbientVol('cafe', +e.target.value));
+
+// Playlist
+document.getElementById('fileSongs').addEventListener('change', e => {
+  playlist = Array.from(e.target.files);
+  plIndex = 0;
+  if (playlist.length) {
+    document.getElementById('songName').textContent = playlist[0].name;
+  }
+});
+document.getElementById('plPlay').addEventListener('click', () => {
+  if (!playlist.length) return;
+  if (plAudio && !plAudio.paused) {
+    plAudio.pause();
+    document.getElementById('plPlay').textContent = '▶';
+    return;
+  }
+  if (!plAudio || plAudio.ended) {
+    plAudio = new Audio(URL.createObjectURL(playlist[plIndex]));
+    plAudio.volume = document.getElementById('volPlaylist').value / 100;
+    plAudio.onended = () => { plIndex = (plIndex + 1) % playlist.length; playCurrent(); };
+  }
+  plAudio.play();
+  document.getElementById('plPlay').textContent = '⏸';
+  document.getElementById('songName').textContent = playlist[plIndex].name;
+});
+function playCurrent() {
+  if (!playlist.length) return;
+  plAudio = new Audio(URL.createObjectURL(playlist[plIndex]));
+  plAudio.volume = document.getElementById('volPlaylist').value / 100;
+  plAudio.onended = () => { plIndex = (plIndex + 1) % playlist.length; playCurrent(); };
+  plAudio.play();
+  document.getElementById('plPlay').textContent = '⏸';
+  document.getElementById('songName').textContent = playlist[plIndex].name;
+}
+document.getElementById('plPrev').addEventListener('click', () => {
+  if (!playlist.length) return;
+  plIndex = (plIndex - 1 + playlist.length) % playlist.length;
+  if (plAudio) { plAudio.pause(); }
+  playCurrent();
+});
+document.getElementById('plNext').addEventListener('click', () => {
+  if (!playlist.length) return;
+  plIndex = (plIndex + 1) % playlist.length;
+  if (plAudio) { plAudio.pause(); }
+  playCurrent();
+});
+document.getElementById('volPlaylist').addEventListener('input', e => {
+  if (plAudio) plAudio.volume = e.target.value / 100;
+});
+
+// Intention
+document.getElementById('intentionStart').addEventListener('click', () => {
+  currentIntention = document.getElementById('intentionInput').value.trim();
+  hidePopup('intentionPopup');
+  reallyStart();
+});
+document.getElementById('intentionSkip').addEventListener('click', () => {
+  currentIntention = '';
+  hidePopup('intentionPopup');
+  reallyStart();
+});
+
+// Celebration
+document.getElementById('celebClose').addEventListener('click', () => afterCelebration(false));
+document.getElementById('celebBreak').addEventListener('click', () => afterCelebration(true));
+
+// Complete
+document.getElementById('completeYes').addEventListener('click', () => onCompleteAnswer(true));
+document.getElementById('completeNo').addEventListener('click', () => onCompleteAnswer(false));
+
+// Break
+document.getElementById('breakClose').addEventListener('click', () => hidePopup('breakPopup'));
+document.getElementById('breakAnother').addEventListener('click', () => {
+  hidePopup('breakPopup');
+  showBreakActivity();
+});
+
+// Badge
+document.getElementById('badgeClose').addEventListener('click', () => hidePopup('badgePopup'));
+
+// Tasks
+document.getElementById('btnAddTask').addEventListener('click', addTask);
+document.getElementById('taskInput').addEventListener('keydown', e => { if (e.key === 'Enter') addTask(); });
+function addTask() {
+  const text = document.getElementById('taskInput').value.trim();
+  if (!text) return;
+  S.tasks.unshift({
+    id: Date.now().toString(36) + Math.random().toString(36).slice(2,6),
+    text,
+    prio: document.getElementById('prioSelect').value,
+    done: false,
+    poms: 0
+  });
+  document.getElementById('taskInput').value = '';
+  save();
+  renderTasks();
+}
+document.querySelectorAll('.filter-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    taskFilter = btn.dataset.filter;
+    renderTasks();
+  });
+});
+
+// Report download
+document.getElementById('btnDownloadReport').addEventListener('click', downloadReport);
+
+// Boot
+init();
+</script>
+</body>
+</html>
